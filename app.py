@@ -8,36 +8,60 @@ log = logging.getLogger(__name__)
 app = Flask(__name__)
 
 
-class Item:
-    def __init__(self, id, name, quantity):
-        self.id = id
-        self.name = name
-        self.quantity = quantity
-
-    def to_dict(self):
-        return {"id": self.id, "name": self.name, "quantity": self.quantity}
-
-
-items = {}
+employees = { "emp-101": 500, "emp-102": 100 }
+items= { "itm-1":20,"itm-2":30 }
 next_id = 1
 
 
-@app.route("/items", methods=["POST"])
+@app.route("/orders", methods=["POST"])
 def create_item():
     global next_id
     body = request.get_json(silent=True)
-    log.info("POST /items body=%s", body)
 
-    if not body or "name" not in body or "quantity" not in body:
-        log.warning("Bad request: %s", body)
-        return jsonify({"error": "name and quantity are required"}), 400
+    emp_id=body.get("employeeId")
+    orders=body.get("items")
 
-    item = Item(next_id, body["name"], body["quantity"])
-    items[item.id] = item
-    next_id += 1
+    if emp_id not in employees:
+        log.warning("employee does not exist")
+        return jsonify({"error":"employee does not exist"}),400
+    total=0
+    for item in orders:
+        item_id=item.get("id")
+        item_qty=item.get("qty")
 
-    log.info("Created item %s", item.id)
-    return jsonify(item.to_dict()), 201
+        if item_id not in items:
+            log.warning("an item in the order does not exist")
+            return jsonify({"error":"item does not exist"}),400
+        item_price=items.get(item_id)
+
+        total+=(int(item_qty)*item_price)
+    
+
+    if total > employees[emp_id] :
+        log.warning("Wallet balance insufficient")
+        return jsonify({"error":"wallet balance insufficient"}),400
+
+    employees[emp_id]-=total
+
+    log.info("Order placed")
+    ordid=next_id
+    next_id+=1
+    return jsonify({"order_id":ordid,"total":total,"balance":employees[emp_id]}),201
+
+
+@app.route('/wallet/<eid>',methods=['GET'])
+def get_balance(eid):
+    balance=employees.get(eid)
+    if not balance:
+        log.error("no such employee exists")
+        return jsonify({"error":"no such employee exists"}),404
+    
+    return jsonify({"id":eid,"balance":balance}),200
+
+        
+
+
+    
 
 
 if __name__ == "__main__":
